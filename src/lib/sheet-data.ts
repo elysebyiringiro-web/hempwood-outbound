@@ -130,19 +130,20 @@ function inferActivityType(note: string): Activity["type"] {
 }
 
 function extractLatestDate(note: string, now: Date) {
-  const matches = [...note.matchAll(/\b(1[0-2]|0?[1-9])[\/:](3[01]|[12]\d|0?[1-9])\b/g)];
-  const dates = matches
-    .map((match) => {
-      const month = Number(match[1]);
-      const day = Number(match[2]);
-      let year = now.getUTCFullYear();
-      if (month > now.getUTCMonth() + 2) year -= 1;
-      const date = new Date(Date.UTC(year, month - 1, day));
-      return Number.isNaN(date.valueOf()) ? null : date;
-    })
-    .filter((date): date is Date => date !== null)
-    .sort((a, b) => b.valueOf() - a.valueOf());
-  return dates[0] ?? null;
+  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const dates: number[] = [];
+  function add(month: number, day: number, year?: number) {
+    let y = year ?? today.getUTCFullYear();
+    if (year === undefined && Date.UTC(y, month - 1, day) > today.valueOf()) y--;
+    const d = new Date(Date.UTC(y, month - 1, day));
+    if (d.getUTCMonth() === month - 1 && d.getUTCDate() === day && d <= today) dates.push(d.valueOf());
+  }
+  for (const match of note.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g)) add(+match[2], +match[3], +match[1]);
+  for (const match of note.matchAll(/\b(1[0-2]|0?[1-9])[/:](3[01]|[12]\d|0?[1-9])(?:\/(\d{4}|\d{2}))?\b/g)) {
+    const year = match[3] ? Number(match[3]) + (match[3].length === 2 ? 2000 : 0) : undefined;
+    add(+match[1], +match[2], year);
+  }
+  return dates.length ? new Date(Math.max(...dates)) : null;
 }
 
 function displayDate(date: Date | null) {
@@ -237,7 +238,7 @@ export async function getCrmData(): Promise<CrmData> {
 
     const name = compact(row.Names);
     if (!name || name === "-") continue;
-    const email = compact(row.Email);
+    const email = compact(row.Email) === "-" ? "" : compact(row.Email);
     const company = inferCompany(row);
     const contactId = slug(email || `${name}-${company}`);
     if (!project.contactIds.includes(contactId)) project.contactIds.push(contactId);

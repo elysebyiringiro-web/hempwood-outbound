@@ -29,6 +29,7 @@ async function request(batch?: Batch): Promise<Workspace> {
   const response = await fetch("/api/workspace", batch ? {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(batch),
   } : { cache: "no-store" });
+  if (response.status === 401 || response.redirected) throw new Error("Your session expired. Sign in again to save changes.");
   if (!response.ok) throw new Error((await response.json().catch(() => null))?.error ?? "Team sync failed. Please retry.");
   return response.json();
 }
@@ -46,22 +47,26 @@ export function useWorkspace() {
       if (running || document.hidden) return;
       running = true;
       try {
-        let next: Workspace | undefined;
+        const shared = await request();
+        if (active) { accept(shared); setReady(true); }
         if (!imported) {
-          const changes = legacyChanges();
+          let changes: Change[];
+          try { changes = legacyChanges(); } catch {
+            if (active) setMessage("The shared workspace is ready. Older edits on this browser could not be imported and are still stored locally.");
+            return;
+          }
           if (changes.length) {
             const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(changes)));
             const id = Array.from(new Uint8Array(hash), x => x.toString(16).padStart(2, "0")).join("");
             if (localStorage.getItem("hempwood-team-import-v1") !== id) {
-              next = await request({ id, importing: true, changes });
+              const next = await request({ id, importing: true, changes });
+              if (active) accept(next);
               localStorage.setItem("hempwood-team-import-v1", id);
               if (active) setMessage("Imported this browser’s saved edits into the team workspace.");
             }
           }
           imported = true;
         }
-        next ??= await request();
-        if (active) { accept(next); setReady(true); }
       } catch (e) {
         if (active) setMessage((e as Error).message);
       } finally { running = false; }
@@ -72,13 +77,16 @@ export function useWorkspace() {
     document.addEventListener("visibilitychange", sync);
     return () => { active = false; clearInterval(timer); window.removeEventListener("focus", sync); document.removeEventListener("visibilitychange", sync); };
   }, [accept]);
-  async function save(changes: Change[]) {
-    if (busy.current || !ready) return false;
+  async function save(changes: Change[], confirmation = "Saved to team workspace") {
+    if (busy.current || !ready) {
+      setMessage(busy.current ? "Another edit is saving. Try again in a moment." : "Waiting for the team workspace. Try again in a moment.");
+      return false;
+    }
     busy.current = true;
     setPending(true);
     try {
       accept(await request({ id: crypto.randomUUID(), importing: false, changes: changes.map(c => ({ ...c, version: c.version ?? state.fields[c.key]?.version ?? 0 })) }));
-      setMessage("Saved to team workspace");
+      setMessage(confirmation);
       return true;
     } catch (e) {
       setMessage((e as Error).message);
