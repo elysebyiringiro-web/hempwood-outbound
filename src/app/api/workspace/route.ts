@@ -18,6 +18,7 @@ const activity = z.object({
 });
 const version = z.number().int().nonnegative().optional();
 const change = z.union([
+  z.object({ key: z.string().regex(new RegExp("^activity-note/" + id + "/[a-zA-Z0-9-]+$")), value: z.enum(["deleted", "visible"]), version }),
   z.object({ key: z.string().regex(new RegExp("^(notes|owner|project)/" + id + "$|^sequence/[0-6]$")), value: z.string(), version }),
   z.object({ key: z.string().regex(new RegExp("^type/" + id + "$")), value: z.enum(contactTypes), version }),
   z.object({ key: z.string().regex(new RegExp("^progress/" + id + "$")), value: progress, version }),
