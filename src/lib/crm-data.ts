@@ -39,6 +39,9 @@ export type Activity = {
   date: string;
   dateValue: string;
   projectId: string;
+  projectIds?: string[];
+  copy?: string;
+  outbound?: boolean;
 };
 
 export type Contact = {

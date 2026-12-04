@@ -14,6 +14,7 @@ const progress = z.object({
 const activity = z.object({
   id: z.string(), type: z.enum(["email","call","linkedin","sample","handover","research"]),
   title: z.string(), note: z.string(), date: z.string(), dateValue: z.string(), projectId: z.string(),
+  projectIds: z.array(z.string()).optional(), copy: z.string().optional(), outbound: z.boolean().optional(),
 });
 const version = z.number().int().nonnegative().optional();
 const change = z.union([
