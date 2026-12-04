@@ -42,6 +42,8 @@ export type Activity = {
   projectIds?: string[];
   copy?: string;
   outbound?: boolean;
+  noteDeleted?: boolean;
+  noteVersion?: number;
 };
 
 export type Contact = {

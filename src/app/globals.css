@@ -589,7 +589,7 @@ a { text-decoration: none; }
 .panel-heading small { color: var(--muted); font-size: 10px; }
 .panel-heading > span { padding: 3px 7px; border-radius: 10px; background: var(--green-soft); color: var(--green-dark); font-size: 10px; font-weight: 700; }
 .contact-notes textarea { display: block; width: calc(100% - 24px); margin: 12px; padding: 10px; resize: vertical; border: 1px solid var(--line); border-radius: 7px; color: var(--ink); font-size: 13px; line-height: 1.5; }
-.contact-notes > button { margin: 0 12px 12px; }
+.note-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 12px 12px; }
 .handover-guidance p { margin: 5px 0 14px; }
 
 .record > header {

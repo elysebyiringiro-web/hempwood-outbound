@@ -6,20 +6,36 @@ export type Value = string | Progress | Activity;
 export type Fields = Record<string, { value: Value; version: number }>;
 export type Change = { key: string; value: Value; version?: number };
 export type Batch = { id: string; importing: boolean; changes: Change[] };
-export type NoteRevision = { at: string; actor: string; imported: boolean; text: string };
+export type NoteRevision = { at: string; actor: string; imported: boolean; text: string; previousText: string; revision: number };
 export type Workspace = { revision: number; fields: Fields; notesHistory: Record<string, NoteRevision[]> };
 export type Journal = Pick<Workspace, "revision" | "fields"> & { history: { at: string; actor: string; batch: Batch }[] };
 export const emptyWorkspace = (): Workspace => ({ revision: 0, fields: {}, notesHistory: {} });
 
 export function snapshot(doc: Journal): Workspace {
   const notesHistory: Workspace["notesHistory"] = {};
-  for (const { at, actor, batch } of doc.history) {
+  const effectiveNotes = new Map<string, string>();
+  const imports = new Map<string, Set<string>>();
+  for (const [index, { at, actor, batch }] of doc.history.entries()) {
     for (const { key, value } of batch.changes) {
-      if (!key.startsWith("notes/")) continue;
-      (notesHistory[key] ??= []).push({ at, actor, imported: batch.importing, text: value as string });
+      if (!key.startsWith("notes/") || typeof value !== "string") continue;
+      const previousText = effectiveNotes.get(key) ?? "";
+      let text = value;
+      if (batch.importing) {
+        const seen = imports.get(key) ?? new Set<string>();
+        if (effectiveNotes.has(key)) text = mergedNote(previousText, value, seen.has(value));
+        seen.add(value);
+        imports.set(key, seen);
+      }
+      effectiveNotes.set(key, text);
+      (notesHistory[key] ??= []).push({ at, actor, imported: batch.importing, text, previousText, revision: index + 1 });
     }
   }
   return { revision: doc.revision, fields: doc.fields, notesHistory };
+}
+
+function mergedNote(current: string, incoming: string, seen: boolean) {
+  if (!incoming || current === incoming || seen) return current;
+  return [current, incoming].filter(Boolean).join("\n\n");
 }
 
 export function progressOf(c: Progress): Progress {
@@ -38,7 +54,8 @@ export function applyBatch(doc: Journal, batch: Batch, actor: string, at: string
       // including conflicting workflow snapshots, is also kept in history.
       if (key.startsWith("notes/") && value && existing.value !== value) {
         const seen = doc.history.some(h => h.batch.importing && h.batch.changes.some(c => c.key === key && c.value === value));
-        if (!seen) doc.fields[key] = { value: [existing.value, value].filter(Boolean).join("\n\n"), version: doc.revision };
+        const combined = mergedNote(existing.value as string, value as string, seen);
+        if (combined !== existing.value) doc.fields[key] = { value: combined, version: doc.revision };
       } else if (key.startsWith("progress/")) {
         const previous = doc.history[existing.version - 1]?.batch;
         const prefix = key.replace("progress/", "activity/") + "/";
@@ -61,7 +78,9 @@ export function projectWorkspace(data: CrmData, fields: Fields) {
     const [kind, id] = key.split("/");
     if (kind !== "activity") continue;
     const list = activities.get(id) ?? [];
-    list.push(field.value as Activity);
+    const activity = field.value as Activity;
+    const noteState = fields["activity-note/" + id + "/" + activity.id];
+    list.push({ ...activity, noteDeleted: noteState?.value === "deleted", noteVersion: noteState?.version ?? 0 });
     activities.set(id, list);
   }
   const contacts = data.contacts.map(c => {
