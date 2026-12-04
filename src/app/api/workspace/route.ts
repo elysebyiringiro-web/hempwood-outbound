@@ -1,5 +1,5 @@
 import { currentUser } from "@clerk/nextjs/server";
-import { BlobPreconditionFailedError, get, put } from "@vercel/blob";
+import { BlobNotFoundError, BlobPreconditionFailedError, get, head, put } from "@vercel/blob";
 import { z } from "zod";
 import { hasHempWoodAccess, primaryEmail } from "@/lib/access";
 import { contactTypes, lifecycleStages } from "@/lib/crm-data";
@@ -27,14 +27,25 @@ const schema = z.object({ id: z.string().regex(/^[a-f0-9-]{32,64}$/), importing:
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 async function read() {
   const result = await get(path, { access: "private", useCache: false });
-  if (!result) return { doc: { ...emptyWorkspace(), history: [] } as Journal, etag: undefined };
+  if (!result) return null;
   if (!result.stream) throw new Error("Missing workspace content");
-  return { doc: await new Response(result.stream).json() as Journal, etag: result.blob.etag };
+  return await new Response(result.stream).json() as Journal;
+}
+
+async function writeVersion() {
+  try {
+    const { etag } = await head(path);
+    if (!etag) throw new Error("Workspace storage returned no write version.");
+    return etag;
+  } catch (error) {
+    if (error instanceof BlobNotFoundError) return null;
+    throw error;
+  }
 }
 export async function GET() {
   if (!hasHempWoodAccess(await currentUser())) return json({ error: "Access denied" }, 403);
-  const { doc } = await read();
-  return json(snapshot(doc));
+  const doc = await read();
+  return json(doc ? snapshot(doc) : emptyWorkspace());
 }
 export async function POST(request: Request) {
   const user = await currentUser();
@@ -42,14 +53,22 @@ export async function POST(request: Request) {
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json({ error: "This edit could not be validated. Browser data has been kept." }, 400);
   for (let attempt = 0; attempt < 5; attempt++) {
-    const { doc, etag } = await read();
+    if (attempt > 0) await new Promise(resolve => setTimeout(resolve, (30 + Math.random() * 40) * attempt));
+    // Capture the storage API's write validator before reading the document.
+    // A newer write during or after the read must invalidate our commit.
+    const etag = await writeVersion();
+    const doc: Journal | null = etag ? await read() : { ...emptyWorkspace(), history: [] };
+    if (!doc) continue;
     const result = applyBatch(doc, parsed.data, primaryEmail(user), new Date().toISOString());
     if (result === "conflict") return json({ error: "Another teammate edited this field. Review the latest version before saving again." }, 409);
     if (result === "applied") {
       try {
-        await put(path, JSON.stringify(doc), { access: "private", addRandomSuffix: false, ifMatch: etag, contentType: "application/json" });
+        await put(path, JSON.stringify(doc), {
+          access: "private", addRandomSuffix: false, contentType: "application/json",
+          ...(etag ? { ifMatch: etag } : { allowOverwrite: false }),
+        });
       } catch (error) {
-        if (error instanceof BlobPreconditionFailedError || (!etag && (await read()).etag)) continue;
+        if (error instanceof BlobPreconditionFailedError || (!etag && await writeVersion())) continue;
         throw error;
       }
     }
