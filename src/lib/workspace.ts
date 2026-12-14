@@ -7,16 +7,25 @@ export type Fields = Record<string, { value: Value; version: number }>;
 export type Change = { key: string; value: Value; version?: number };
 export type Batch = { id: string; importing: boolean; changes: Change[] };
 export type NoteRevision = { at: string; actor: string; imported: boolean; text: string; previousText: string; revision: number };
-export type Workspace = { revision: number; fields: Fields; notesHistory: Record<string, NoteRevision[]> };
+export type Workspace = {
+  revision: number;
+  fields: Fields;
+  notesHistory: Record<string, NoteRevision[]>;
+  recordedBy: Record<string, string>;
+};
 export type Journal = Pick<Workspace, "revision" | "fields"> & { history: { at: string; actor: string; batch: Batch }[] };
-export const emptyWorkspace = (): Workspace => ({ revision: 0, fields: {}, notesHistory: {} });
+export const emptyWorkspace = (): Workspace => ({ revision: 0, fields: {}, notesHistory: {}, recordedBy: {} });
 
 export function snapshot(doc: Journal): Workspace {
   const notesHistory: Workspace["notesHistory"] = {};
+  const recordedBy: Workspace["recordedBy"] = {};
   const effectiveNotes = new Map<string, string>();
   const imports = new Map<string, Set<string>>();
   for (const [index, { at, actor, batch }] of doc.history.entries()) {
     for (const { key, value } of batch.changes) {
+      if (key.startsWith("activity/") && !batch.importing && doc.fields[key]?.version === index + 1) {
+        recordedBy[key] = actor;
+      }
       if (!key.startsWith("notes/") || typeof value !== "string") continue;
       const previousText = effectiveNotes.get(key) ?? "";
       let text = value;
@@ -30,7 +39,7 @@ export function snapshot(doc: Journal): Workspace {
       (notesHistory[key] ??= []).push({ at, actor, imported: batch.importing, text, previousText, revision: index + 1 });
     }
   }
-  return { revision: doc.revision, fields: doc.fields, notesHistory };
+  return { revision: doc.revision, fields: doc.fields, notesHistory, recordedBy };
 }
 
 function mergedNote(current: string, incoming: string, seen: boolean) {
@@ -72,7 +81,7 @@ export function applyBatch(doc: Journal, batch: Batch, actor: string, at: string
   return "applied";
 }
 
-export function projectWorkspace(data: CrmData, fields: Fields) {
+export function workspaceActivities(fields: Fields) {
   const activities = new Map<string, Activity[]>();
   for (const [key, field] of Object.entries(fields)) {
     const [kind, id] = key.split("/");
@@ -83,6 +92,11 @@ export function projectWorkspace(data: CrmData, fields: Fields) {
     list.push({ ...activity, noteDeleted: noteState?.value === "deleted", noteVersion: noteState?.version ?? 0 });
     activities.set(id, list);
   }
+  return activities;
+}
+
+export function projectWorkspace(data: CrmData, fields: Fields) {
+  const activities = workspaceActivities(fields);
   const contacts = data.contacts.map(c => {
     const added = activities.get(c.id) ?? [];
     const ids = new Set(added.map(a => a.id));
