@@ -87,6 +87,7 @@ export function useWorkspace() {
     try {
       accept(await request({ id: crypto.randomUUID(), importing: false, changes: changes.map(c => ({ ...c, version: c.version ?? state.fields[c.key]?.version ?? 0 })) }));
       setMessage(confirmation);
+      window.setTimeout(() => setMessage(current => current === confirmation ? "" : current), 5000);
       return true;
     } catch (e) {
       setMessage((e as Error).message);

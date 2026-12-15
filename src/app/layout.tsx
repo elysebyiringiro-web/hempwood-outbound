@@ -19,7 +19,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${dmSans.variable} h-full antialiased`}
     >
-      <body><ClerkProvider>{children}</ClerkProvider></body>
+      <body><ClerkProvider appearance={{ variables: {
+        fontFamily: "var(--font-dm-sans), sans-serif", fontSize: "14px",
+      } }}>{children}</ClerkProvider></body>
     </html>
   );
 }

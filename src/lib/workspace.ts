@@ -95,7 +95,30 @@ export function workspaceActivities(fields: Fields) {
   return activities;
 }
 
-export function projectWorkspace(data: CrmData, fields: Fields) {
+// One log entry per note, regardless of edits or restores. Earlier workspaces
+// stored a single note under notes/<contact>. Keep that key and its revisions.
+export function workspaceNotes({ fields, notesHistory }: Workspace) {
+  return Object.entries(notesHistory).flatMap(([key, revisions]) => {
+    const field = fields[key];
+    const created = revisions.find(entry => entry.text.trim());
+    if (!created || typeof field?.value !== "string") return [];
+    return [{
+      key, contactId: key.split("/")[1], text: field.value, version: field.version,
+      created, revisions: revisions.filter(entry => entry.text !== entry.previousText),
+    }];
+  }).sort((a, b) => b.created.revision - a.created.revision);
+}
+
+export type TeamNote = ReturnType<typeof workspaceNotes>[number];
+
+export function projectWorkspace(data: CrmData, workspace: Workspace) {
+  const { fields } = workspace;
+  const notes = new Map<string, TeamNote[]>();
+  for (const note of workspaceNotes(workspace)) {
+    const list = notes.get(note.contactId) ?? [];
+    list.push(note);
+    notes.set(note.contactId, list);
+  }
   const activities = workspaceActivities(fields);
   const specifications = new Map<string, Specification[]>();
   for (const [key, field] of Object.entries(fields)) {
@@ -114,7 +137,7 @@ export function projectWorkspace(data: CrmData, fields: Fields) {
       ...c, ...progress,
       lifecycle: String(stage) === "Specified" ? "Specification" as const : stage,
       specifications: specifications.get(c.id) ?? [],
-      workspaceNotes: (fields["notes/" + c.id]?.value as string) ?? c.workspaceNotes,
+      workspaceNotes: notes.get(c.id)?.map(n => n.text).filter(Boolean).join("\n\n") ?? c.workspaceNotes,
       owner: (fields["owner/" + c.id]?.value as string) ?? c.owner,
       contactType: (fields["type/" + c.id]?.value as Contact["contactType"]) ?? c.contactType,
       activities: [...added.reverse(), ...c.activities.filter(a => !ids.has(a.id))].sort((a,b) => b.dateValue.localeCompare(a.dateValue)),
@@ -122,5 +145,5 @@ export function projectWorkspace(data: CrmData, fields: Fields) {
   });
   const projects = data.projects.map(p => ({ ...p, assignee: (fields["project/" + p.id]?.value as string) ?? p.assignee }));
   const sequence = defaultSequenceContent.map((s,i) => (fields["sequence/" + i]?.value as string) ?? s);
-  return { contacts, projects, sequence };
+  return { contacts, projects, sequence, notes };
 }
