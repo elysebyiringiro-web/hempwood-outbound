@@ -1,9 +1,13 @@
+import type { Mention } from "@/lib/digests";
+import { TagPicker, statusLabel } from "./team-digest";
 import { useState } from "react";
 import { campaignDateKey, campaignTimeZone } from "@/lib/activity";
 import type { Activity, Contact } from "@/lib/crm-data";
 import type { TeamNote, Workspace } from "@/lib/workspace";
 
 export type LogProps = {
+  viewer: string;
+  contactMentions: Mention[];
   contact: Contact;
   notes: TeamNote[];
   pending: boolean;
@@ -23,7 +27,18 @@ function byline(entry: TeamNote["created"]) {
 
 type Draft = Pick<TeamNote, "key" | "text" | "version">;
 
-export function ContactActivity({ contact, notes, pending, workspace, onNotes, onActivityNote, onLog }: LogProps) {
+export function ContactActivity({ contactMentions, viewer, contact, notes, pending, workspace, onNotes, onActivityNote, onLog }: LogProps) {
+  const statuses = new Map<string, Mention[]>();
+  for (const mention of contactMentions) {
+    const list = statuses.get(mention.key) ?? [];
+    list.push(mention);
+    statuses.set(mention.key, list);
+  }
+  function digestStatus(key: string) {
+    return statuses.get(key)?.map(mention => <small key={mention.id}>
+      Team digest · {mention.recipient.name} · {statusLabel(mention)}
+    </small>);
+  }
   const [draft, setDraft] = useState<Draft | null>(null);
   const current = notes.find(note => note.key === draft?.key);
   const conflict = draft && draft.version !== (current?.version ?? 0);
@@ -51,6 +66,7 @@ export function ContactActivity({ contact, notes, pending, workspace, onNotes, o
           placeholder="What should the team know?"
           onChange={e => setDraft({ ...draft, text: e.target.value })} />
       </label>
+      <TagPicker viewer={viewer} value={draft.text} onChange={text => setDraft({ ...draft, text })} />
       {conflict && current && <div role="alert">
         <p>This note changed while you were editing. Review the latest version before saving.</p>
         <p>{current.text || "Note deleted"}</p>
@@ -86,6 +102,7 @@ export function ContactActivity({ contact, notes, pending, workspace, onNotes, o
             <small>{byline(note.created)}{note.revisions.length > 1 && " · Edited"}</small>
             {editing ? editor() : <>
               <p>{note.text}</p>
+              {digestStatus(note.key)}
               <details key={note.version}>
                 <summary>Note options</summary>
                 <div className="note-actions">
@@ -112,6 +129,7 @@ export function ContactActivity({ contact, notes, pending, workspace, onNotes, o
           <b>{activity.title}</b>
           <small>{[workspace.recordedBy[key], activity.date].filter(Boolean).join(" · ")}</small>
           {activity.note && !activity.noteDeleted && <p>{activity.note}</p>}
+          {digestStatus(key)}
           {!!activity.projectIds?.length && <small>{contact.projects.filter(p => activity.projectIds?.includes(p.id)).map(p => p.name).join(" · ")}</small>}
           {activity.copy && <details><summary>Recorded content</summary><p>{activity.copy}</p></details>}
           {activity.note && activity.noteVersion !== undefined && <details key={activity.noteVersion}>

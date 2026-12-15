@@ -3,15 +3,17 @@ type AccessUser = {
   emailAddresses?: Array<{ emailAddress: string }>;
 };
 
-export const approvedTeamEmails = [
-  "gwilson@hempwood.com",
-  "elyse.byiringiro@thinkananta.com",
-  "jrobbins@hempwood.com",
-  "office@hempwood.com",
-  "will@fantasticvoyage.tv",
-  "shourya@thinkananta.com",
-  "amol@thinkananta.com",
+export const teammates = [
+  { tag: "Jay", name: "Jay Robbins", email: "jrobbins@hempwood.com" },
+  { tag: "Elyse", name: "Elyse Byiringiro", email: "elyse.byiringiro@thinkananta.com" },
+  { tag: "Greg", name: "Gregory Wilson", email: "gwilson@hempwood.com" },
+  { tag: "Support", name: "Support Team", email: "office@hempwood.com" },
+  { tag: "Will", name: "Will Thomsen", email: "will@fantasticvoyage.tv" },
+  { tag: "Shourya", name: "Shourya Gupta", email: "shourya@thinkananta.com" },
+  { tag: "Amol", name: "Amol Shah", email: "amol@thinkananta.com" },
 ] as const;
+export type Teammate = typeof teammates[number];
+export const approvedTeamEmails = teammates.map(person => person.email);
 
 const approvedTeamEmailSet = new Set<string>(approvedTeamEmails);
 const adminEmailSet = new Set<string>(["elyse.byiringiro@thinkananta.com"]);

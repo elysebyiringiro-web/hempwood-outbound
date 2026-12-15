@@ -95,5 +95,5 @@ export function useWorkspace() {
       return false;
     } finally { busy.current = false; setPending(false); }
   }
-  return { state, save, ready, message, pending };
+  return { state, save, ready, message, pending, accept };
 }
