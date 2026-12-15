@@ -29,6 +29,7 @@ const change = z.union([
   }).refine(change => change.key.split("/")[2] === change.value.projectId),
   z.object({ key: z.enum(lifecycleStages.map(stage => "definition/v2/" + stage)), value: z.string().trim().min(1).max(400), version }),
   z.object({ key: z.string().regex(new RegExp("^activity-note/" + id + "/[a-zA-Z0-9-]+$")), value: z.enum(["deleted", "visible"]), version }),
+  z.object({ key: z.string().regex(new RegExp("^notes/" + id + "/" + id + "$")), value: z.string(), version }),
   z.object({ key: z.string().regex(new RegExp("^(notes|owner|project)/" + id + "$|^sequence/[0-6]$")), value: z.string(), version }),
   z.object({ key: z.string().regex(new RegExp("^type/" + id + "$")), value: z.enum(contactTypes), version }),
   z.object({ key: z.string().regex(new RegExp("^progress/" + id + "$")), value: progress, version }),
