@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { activityDateLabel, campaignDateKey, isOutreachActivity, reachedProjects } from "@/lib/activity";
 import type { Contact, Project } from "@/lib/crm-data";
 import { workspaceActivities, workspaceNotes, type Workspace } from "@/lib/workspace";
@@ -73,6 +73,56 @@ function reportRows(contacts: Contact[], projects: Project[], workspace: Workspa
 
 type Rows = ReturnType<typeof reportRows>;
 
+function ReportMetrics({ rows, sheet, noteCount }: { rows: Rows; sheet: boolean; noteCount: number }) {
+  const [open, setOpen] = useState<number | null>(null);
+  const outreach = rows.filter(row => row.outbound);
+  const metrics = [
+    {
+      label: "Projects reached",
+      value: new Set(outreach.flatMap(row => row.projectIds)).size,
+      help: "Each project linked to outreach counts once in this report, even if you contacted several people about it.",
+    },
+    {
+      label: "People contacted",
+      value: new Set(outreach.map(row => row.id)).size,
+      help: "Each person with at least one outreach attempt counts once, even across multiple projects. Internal notes alone never count.",
+    },
+    {
+      label: sheet ? "Outreach summaries" : "Outreach attempts",
+      value: outreach.length,
+      help: sheet
+        ? "Each sheet summary that mentions outreach counts once, even if it describes several attempts."
+        : "Each outbound email, call or LinkedIn action counts once, even without a reply. One email about three projects is one attempt.",
+    },
+    {
+      label: sheet ? "Sheet summaries" : "Total activities completed",
+      value: rows.length - noteCount,
+      help: sheet
+        ? "Each dated contact and project summary counts once. A summary can cover several activities."
+        : "Includes outreach attempts, meetings, sample deliveries and other logged activities. Standalone notes and skipped steps are excluded.",
+    },
+  ];
+  return <>
+    <div className="stats" aria-live="polite">
+      {metrics.map(({ label, value }, index) => <div key={label}>
+        <button type="button" aria-expanded={open === index} aria-controls="metric-help"
+          onClick={() => setOpen(open === index ? null : index)}
+          onKeyDown={event => { if (event.key === "Escape") setOpen(null); }}>
+          {label}
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6">
+            <circle cx="10" cy="10" r="8.25" />
+            <path d="M10 9v5M10 6v.3" strokeLinecap="round" />
+          </svg>
+        </button>
+        <b>{value}</b>
+      </div>)}
+    </div>
+    <p className="metric-help" id="metric-help" hidden={open === null} aria-live="polite">
+      {open !== null && <><strong>{metrics[open].label}</strong> · {metrics[open].help}</>}
+    </p>
+  </>;
+}
+
 function exportCsv(rows: Rows, filename: string) {
   function cell(text: string) {
     const safe = /^\s*[=+@-]/.test(text) ? "'" + text : text;
@@ -105,9 +155,6 @@ export function ActivityReport({ contacts, projects, workspace, query, filters, 
     && (!filters.actor || row.actor === filters.actor)
     && [row.name, row.company, row.projects, row.contact?.email, row.note, row.title].join(" ").toLowerCase().includes(search));
   const noteCount = rows.filter(row => row.channel === "Note").length;
-  const uniqueContacts = new Set(rows.map(row => row.id)).size;
-  const outreach = rows.filter(row => row.outbound);
-  const reached = new Set(outreach.flatMap(row => row.projectIds)).size;
   const actors = Array.from(new Set(all.map(row => row.actor))).sort();
   const update = (changes: Partial<Filters>) => setFilters({ ...filters, ...changes });
   const custom = ["Single day", "Week of", "Date range"].includes(filters.period);
@@ -142,12 +189,7 @@ export function ActivityReport({ contacts, projects, workspace, query, filters, 
     {valid ? <>
       <p className="report-period">{activityDateLabel(start)}{start !== end && " – " + activityDateLabel(end)} · Kigali time{noteCount > 0 && " · " + noteCount + (noteCount === 1 ? " team note" : " team notes")}</p>
       {sheet && <p>Each row shows the latest dated touchpoint for a contact and project. A summary may cover several actions.</p>}
-      <div className="stats" aria-live="polite">
-        <div><small>{sheet ? "Sheet summaries" : "Completed activities"}</small><b>{rows.length - noteCount}</b></div>
-        <div><small>{sheet ? "Outreach summaries" : "Outbound touches"}</small><b>{outreach.length}</b></div>
-        <div><small>Unique contacts</small><b>{uniqueContacts}</b></div>
-        <div><small>Projects reached</small><b>{reached}</b></div>
-      </div>
+      <ReportMetrics rows={rows} sheet={sheet} noteCount={noteCount} />
       {rows.length ? <div className="table-card"><table aria-label="Activity report">
         <thead><tr><th>Date</th><th>Contact</th><th>Activity / outcome</th><th>Projects</th>{!sheet && <th>Recorded by</th>}<th>Note</th></tr></thead>
         <tbody>{rows.map(row => <tr key={row.key}>
