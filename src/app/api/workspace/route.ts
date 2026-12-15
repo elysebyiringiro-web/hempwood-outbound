@@ -2,13 +2,14 @@ import { currentUser } from "@clerk/nextjs/server";
 import { BlobNotFoundError, BlobPreconditionFailedError, get, head, put } from "@vercel/blob";
 import { z } from "zod";
 import { hasHempWoodAccess, isAdminEmail, primaryEmail } from "@/lib/access";
+import { campaignDateKey } from "@/lib/activity";
 import { contactTypes, lifecycleStages } from "@/lib/crm-data";
 import { applyBatch, emptyWorkspace, snapshot, type Journal } from "@/lib/workspace";
 
 const path = "crm/workspace-v1.json";
 const id = "[a-z0-9-]{1,80}";
 const progress = z.object({
-  step: z.number().int().min(0).max(6), lifecycle: z.enum(lifecycleStages),
+  step: z.number().int().min(0).max(6), lifecycle: z.enum([...lifecycleStages, "Nurture", "Specified"]).transform(value => value === "Specified" ? "Specification" as const : value),
   campaignStatus: z.string(), dueDate: z.string(), lastActivity: z.string(), lastTouchpoint: z.string(),
 });
 const activity = z.object({
@@ -18,7 +19,15 @@ const activity = z.object({
 });
 const version = z.number().int().nonnegative().optional();
 const change = z.union([
-  z.object({ key: z.enum(lifecycleStages.map(stage => "definition/" + stage)), value: z.string().trim().min(1).max(400), version }),
+  z.object({
+    key: z.string().regex(new RegExp("^specification/" + id + "/" + id + "$")),
+    value: z.object({
+      projectId: z.string().min(1), source: z.string().trim().min(1).max(1000),
+      date: z.iso.date().refine(date => date <= campaignDateKey()),
+    }),
+    version,
+  }).refine(change => change.key.split("/")[2] === change.value.projectId),
+  z.object({ key: z.enum(lifecycleStages.map(stage => "definition/v2/" + stage)), value: z.string().trim().min(1).max(400), version }),
   z.object({ key: z.string().regex(new RegExp("^activity-note/" + id + "/[a-zA-Z0-9-]+$")), value: z.enum(["deleted", "visible"]), version }),
   z.object({ key: z.string().regex(new RegExp("^(notes|owner|project)/" + id + "$|^sequence/[0-6]$")), value: z.string(), version }),
   z.object({ key: z.string().regex(new RegExp("^type/" + id + "$")), value: z.enum(contactTypes), version }),
