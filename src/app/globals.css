@@ -521,6 +521,27 @@ a { text-decoration: none; }
 .pipeline-stages i { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--paper); color: var(--green-dark); font-size: 9px; font-style: normal; font-weight: 700; }
 .pipeline-stages strong { font-size: 16px; }
 
+.lifecycle-guide { margin-top: 10px; font-size: 13px; line-height: 1.45; }
+.panel > .lifecycle-guide { padding: 0 13px 10px; border-bottom: 1px solid var(--line); }
+.lifecycle-guide > p { margin: 0 0 6px; color: var(--muted); }
+.lifecycle-guide summary { cursor: pointer; color: var(--green-dark); font-weight: 600; }
+.lifecycle-guide dl { margin: 8px 0 0; }
+.lifecycle-guide dl > div { padding: 9px; border-top: 1px solid var(--line); }
+.lifecycle-guide .highlight-stage { background: var(--green-soft); }
+.lifecycle-guide dt { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; }
+.lifecycle-guide dd { margin: 3px 0 0; overflow-wrap: anywhere; }
+.lifecycle-guide textarea {
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+  padding: 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+}
+.lifecycle-guide .secondary { margin-left: 6px; }
+.stage-preview { margin-top: 14px; font-size: 13px; }
+
 .access-grid { display: grid; grid-template-columns: minmax(320px, .7fr) minmax(440px, 1.3fr); gap: 14px; }
 .invite-card,
 .invitation-list { border: 1px solid var(--line); border-radius: 12px; background: var(--paper); box-shadow: 0 7px 24px rgb(41 41 41 / 4%); }

@@ -1,7 +1,7 @@
 import { currentUser } from "@clerk/nextjs/server";
 import { BlobNotFoundError, BlobPreconditionFailedError, get, head, put } from "@vercel/blob";
 import { z } from "zod";
-import { hasHempWoodAccess, primaryEmail } from "@/lib/access";
+import { hasHempWoodAccess, isAdminEmail, primaryEmail } from "@/lib/access";
 import { contactTypes, lifecycleStages } from "@/lib/crm-data";
 import { applyBatch, emptyWorkspace, snapshot, type Journal } from "@/lib/workspace";
 
@@ -18,6 +18,7 @@ const activity = z.object({
 });
 const version = z.number().int().nonnegative().optional();
 const change = z.union([
+  z.object({ key: z.enum(lifecycleStages.map(stage => "definition/" + stage)), value: z.string().trim().min(1).max(400), version }),
   z.object({ key: z.string().regex(new RegExp("^activity-note/" + id + "/[a-zA-Z0-9-]+$")), value: z.enum(["deleted", "visible"]), version }),
   z.object({ key: z.string().regex(new RegExp("^(notes|owner|project)/" + id + "$|^sequence/[0-6]$")), value: z.string(), version }),
   z.object({ key: z.string().regex(new RegExp("^type/" + id + "$")), value: z.enum(contactTypes), version }),
@@ -53,6 +54,9 @@ export async function POST(request: Request) {
   if (!hasHempWoodAccess(user)) return json({ error: "Access denied" }, 403);
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json({ error: "This edit could not be validated. Browser data has been kept." }, 400);
+  if (parsed.data.changes.some(change => change.key.startsWith("definition/")) && !isAdminEmail(primaryEmail(user))) {
+    return json({ error: "Only an administrator can change stage definitions." }, 403);
+  }
   for (let attempt = 0; attempt < 5; attempt++) {
     if (attempt > 0) await new Promise(resolve => setTimeout(resolve, (30 + Math.random() * 40) * attempt));
     // Capture the storage API's write validator before reading the document.
