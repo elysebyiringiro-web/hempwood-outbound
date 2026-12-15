@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ActivityReport, initialReportFilters } from "./activity-report";
 import { activityDateLabel, campaignDateKey, campaignTimeZone, isOutreachActivity, outreachTypes, reachedProjects } from "@/lib/activity";
+import { LifecycleContext, LifecycleGuide } from "./lifecycle-guide";
 import { useWorkspace } from "./use-workspace";
 import { projectWorkspace, progressOf, type NoteRevision } from "@/lib/workspace";
 import { UserButton } from "@clerk/nextjs";
@@ -300,13 +301,12 @@ export default function CrmApp({ viewerName, viewerEmail, canManageAccess }: { v
       updated.lastActivity = activity.date;
       updated.lastTouchpoint = activity.title;
     }
-    const transition = outcomeTransition(draft.outcome);
-    if (transition && (inSequence(contact) || draft.outcome === "Opted out" || draft.outcome === "Disqualified")) {
+    const transition = outcomeTransition(contact, draft.outcome, manual);
+    if (transition) {
       Object.assign(updated, transition, { dueDate: "" });
-    } else if (!manual) {
-      if (contact.step === campaignSteps.length - 1) {
-        Object.assign(updated, { lifecycle: "Nurture", campaignStatus: "Completed", dueDate: "" });
-      } else {
+    } else {
+      if (draft.activeStage && inSequence(contact)) updated.lifecycle = draft.activeStage;
+      if (!manual) {
         Object.assign(updated, { step: contact.step + 1, campaignStatus: "Active", dueDate: draft.nextDate });
       }
     }
@@ -333,7 +333,7 @@ export default function CrmApp({ viewerName, viewerEmail, canManageAccess }: { v
   }
 
   return (
-    <div className="crm-shell">
+    <LifecycleContext.Provider value={team.state.fields}><div className="crm-shell">
       <aside className="sidebar">
         <div className="brand"><span className="brand-mark">|||</span><span><b>HEMPWOOD</b><small>OUTBOUND CRM</small></span></div>
         <nav>
@@ -361,7 +361,7 @@ export default function CrmApp({ viewerName, viewerEmail, canManageAccess }: { v
         ) : (
           <>
             {view === "contacts" && <ContactsView contacts={filteredContacts} allContacts={contacts} weeklyReached={weeklyReached} unreached={unreached} dueFollowUps={dueFollowUps} scheduledFollowUps={scheduledFollowUps} dueTaskCount={dueTaskCount} targetPercent={targetPercent} sourceMeta={sourceMeta} onSelect={setSelectedId} onTargets={() => setView("targets")} />}
-            {view === "targets" && <DashboardView count={weeklyReached} percent={targetPercent} projects={projects} contacts={contacts} unreached={unreached} dueFollowUps={dueFollowUps} scheduledFollowUps={scheduledFollowUps} />}
+            {view === "targets" && <DashboardView guide={<LifecycleGuide editor={canManageAccess ? team : undefined} />} count={weeklyReached} percent={targetPercent} projects={projects} contacts={contacts} unreached={unreached} dueFollowUps={dueFollowUps} scheduledFollowUps={scheduledFollowUps} />}
             {view === "report" && <ActivityReport contacts={contacts} projects={projects} workspace={team.state}
               query={query} filters={reportFilters} setFilters={setReportFilters} onSelect={setSelectedId} />}
             {view === "tasks" && <TasksView onReport={() => setView("report")} contacts={contacts} onWork={openTask} onSelect={setSelectedId} />}
@@ -379,7 +379,7 @@ export default function CrmApp({ viewerName, viewerEmail, canManageAccess }: { v
         onClose={() => setTask(null)} onComplete={recordTask} onReschedule={reschedule} />}
       {editingSequence !== null && <SequenceEditor key={editingSequence} index={editingSequence} content={sequenceContent[editingSequence]} pending={team.pending} message={team.message}
         stale={editorVersion !== (team.state.fields["sequence/" + editingSequence]?.version ?? 0)} onClose={() => setEditingSequence(null)} onSave={saveSequenceContent} />}
-    </div>
+    </div></LifecycleContext.Provider>
   );
 }
 
@@ -395,7 +395,7 @@ function ContactsView({ contacts, allContacts, weeklyReached, unreached, dueFoll
   </section>;
 }
 
-function DashboardView({ count, percent, projects, contacts, unreached, dueFollowUps, scheduledFollowUps }: { count: number; percent: number; projects: Project[]; contacts: Contact[]; unreached: number; dueFollowUps: number; scheduledFollowUps: number }) {
+function DashboardView({ guide, count, percent, projects, contacts, unreached, dueFollowUps, scheduledFollowUps }: { guide: React.ReactNode; count: number; percent: number; projects: Project[]; contacts: Contact[]; unreached: number; dueFollowUps: number; scheduledFollowUps: number }) {
   const reached = Math.max(0, projects.length - unreached);
   const coverage = projects.length ? Math.round((reached / projects.length) * 100) : 0;
   const pipeline = [
@@ -410,7 +410,7 @@ function DashboardView({ count, percent, projects, contacts, unreached, dueFollo
       <article className="dashboard-hero"><div className="dashboard-hero-copy"><span className="dashboard-eyebrow">WEEKLY PROJECT OUTREACH</span><div className="dashboard-total"><strong>{count}</strong><span>of {weeklyProjectTarget}<small>projects reached</small></span></div><div className="dashboard-progress"><i style={{ width: `${percent}%` }} /></div><footer><b>{Math.max(0, weeklyProjectTarget - count)} projects to target</b><span>{percent}% complete</span></footer></div><div className="dashboard-ring" style={{ "--progress": `${percent}%` } as React.CSSProperties}><div><strong>{percent}%</strong><span>weekly pace</span></div></div></article>
       <div className="dashboard-counts"><article className="metric-due"><span className="metric-icon">✓</span><div><small>Follow-ups due</small><strong>{dueFollowUps}</strong><span>Ready to work now</span></div></article><article><span className="metric-icon">○</span><div><small>Unreached projects</small><strong>{unreached}</strong><span>No outreach logged</span></div></article><article><span className="metric-icon">→</span><div><small>Scheduled next</small><strong>{scheduledFollowUps}</strong><span>Future follow-ups</span></div></article></div>
       <article className="coverage-card"><div className="donut" style={{ "--coverage": `${coverage}%` } as React.CSSProperties}><span><strong>{coverage}%</strong><small>covered</small></span></div><div><span className="dashboard-eyebrow">PROJECT COVERAGE</span><h2>{reached} of {projects.length}</h2><p>projects have outreach activity logged.</p><b>{unreached} still need a first touch</b></div></article>
-      <article className="pipeline-card"><header><div><span className="dashboard-eyebrow">LIFECYCLE PIPELINE</span><h2>Contacts by stage</h2></div><span>Qualified stages only</span></header><div className="pipeline-stages">{pipeline.map((stage, index) => { const stageCount = contacts.filter((contact) => contact.lifecycle === stage.value).length; return <div key={stage.value}><span><i>{index + 1}</i>{stage.label}</span><strong>{stageCount}</strong></div>; })}</div></article>
+      <article className="pipeline-card"><header><div><span className="dashboard-eyebrow">LIFECYCLE PIPELINE</span><h2>Contacts by stage</h2></div><span>Qualified stages only</span></header><div className="pipeline-stages">{pipeline.map((stage, index) => { const stageCount = contacts.filter((contact) => contact.lifecycle === stage.value).length; return <div key={stage.value}><span><i>{index + 1}</i>{stage.label}</span><strong>{stageCount}</strong></div>; })}</div>{guide}</article>
     </div>
   </section>;
 }
@@ -549,13 +549,14 @@ function OwnerInput({ value, label, save }: { value: string; label: string; save
 function ContactRecord({ backLabel, contact, history, noteVersion, onBack, onLifecycle, onContactType, onOwner, onNotes, onActivityNote, pending, onWork, onLog }: { backLabel: string; contact: Contact; pending: boolean; onActivityNote: (id: string, activity: Activity) => Promise<boolean>; history: NoteRevision[]; noteVersion: number; onBack: () => void; onLifecycle: (id: string, lifecycle: Lifecycle) => void; onContactType: (id: string, contactType: ContactType) => void; onOwner: (id: string, owner: string) => Promise<boolean>; onNotes: SaveNotes; onWork: () => void; onLog: () => void }) {
   const step = campaignSteps[Math.min(contact.step, campaignSteps.length - 1)];
   const sequenceActive = inSequence(contact);
-  return <section className="record"><header><button onClick={onBack}>← {backLabel}</button><span className="avatar">{contact.initials}</span><div><h1>{contact.name}</h1><p>{contact.company}</p></div>{sequenceActive && <button className="primary" onClick={onWork}>Work current task</button>}</header><div className="record-grid"><aside><div className="profile"><span className="large-avatar">{contact.initials}</span><h2>{contact.name}</h2><p>{contact.title || "Role not listed"}</p></div><div className="panel"><h3>Contact information</h3><label>Lifecycle stage<select value={contact.lifecycle} onChange={(event) => onLifecycle(contact.id, event.target.value as Lifecycle)}>{lifecycleStages.map((lifecycle) => <option key={lifecycle}>{lifecycle}</option>)}</select></label><label>Contact type<select value={contact.contactType} onChange={(event) => onContactType(contact.id, event.target.value as ContactType)}>{contactTypes.map((contactType) => <option key={contactType}>{contactType}</option>)}</select></label><label>Actual role<b>{contact.title || "—"}</b></label><label>Email{contact.email ? <a className="link" href={`mailto:${contact.email}`}>{contact.email}</a> : <b>—</b>}</label><label>Phone{contact.phone ? <a className="link" href={`tel:${contact.phone}`}>{contact.phone}</a> : <b>—</b>}</label><label>Personal LinkedIn<ContactLink href={contact.personalLinkedIn}>Open profile</ContactLink></label><label>Company LinkedIn<ContactLink href={contact.companyLinkedIn}>Open company</ContactLink></label><label>Company website<ContactLink href={contact.companyWebsite}>Open website</ContactLink></label><label>Relationship<b>{contact.relationship || "—"}</b></label><label>Assignee<OwnerInput label="Contact assignee" value={contact.owner} save={v => onOwner(contact.id, v)} /></label></div></aside><div><div className="panel current"><h3>{workflowLabel(contact)}</h3><p>{sequenceActive ? `${step.channel} · Day ${step.day} · ${dueLabel(contact.dueDate)}` : `Outbound sequence ${contact.campaignStatus.toLowerCase()}.`}</p>{sequenceActive && <button className="primary" onClick={onWork}>Work task</button>}</div><ContactNotes history={history} version={noteVersion} contact={contact} onSave={onNotes}/>{needsHandover(contact) && <div className="panel handover-guidance"><h3>MQL handover</h3>{visibleNote(contact.activities[0]) && <p><b>Latest activity</b> · {visibleNote(contact.activities[0])}</p>}<small>Sheet comment</small><p>{contact.comments || "No sheet comment recorded."}</p><small>Suggested next action</small><p>{handoverNextAction(contact)}</p></div>}<div className="panel"><h3>Last touchpoint</h3><p className="touchpoint-note">{contact.lastTouchpoint || "No touchpoint recorded."}</p>{contact.lastActivity && <small>{contact.lastActivity}</small>}</div><div className="panel"><h3>Activity history</h3><button className="secondary" onClick={onLog}>Log activity</button><div className="timeline">{contact.activities.length ? contact.activities.map((activity) => <article key={activity.id}><span>✓</span><div><b>{activity.title}</b>{visibleNote(activity) && <p>{visibleNote(activity)}</p>}
+  return <section className="record"><header><button onClick={onBack}>← {backLabel}</button><span className="avatar">{contact.initials}</span><div><h1>{contact.name}</h1><p>{contact.company}</p></div>{sequenceActive && <button className="primary" onClick={onWork}>Work current task</button>}</header><div className="record-grid"><aside><div className="profile"><span className="large-avatar">{contact.initials}</span><h2>{contact.name}</h2><p>{contact.title || "Role not listed"}</p></div><div className="panel"><h3>Contact information</h3><label>Lifecycle stage<select value={contact.lifecycle} onChange={(event) => onLifecycle(contact.id, event.target.value as Lifecycle)}>{lifecycleStages.map((lifecycle) => <option key={lifecycle}>{lifecycle}</option>)}</select></label><LifecycleGuide stage={contact.lifecycle} /><label>Contact type<select value={contact.contactType} onChange={(event) => onContactType(contact.id, event.target.value as ContactType)}>{contactTypes.map((contactType) => <option key={contactType}>{contactType}</option>)}</select></label><label>Actual role<b>{contact.title || "—"}</b></label><label>Email{contact.email ? <a className="link" href={`mailto:${contact.email}`}>{contact.email}</a> : <b>—</b>}</label><label>Phone{contact.phone ? <a className="link" href={`tel:${contact.phone}`}>{contact.phone}</a> : <b>—</b>}</label><label>Personal LinkedIn<ContactLink href={contact.personalLinkedIn}>Open profile</ContactLink></label><label>Company LinkedIn<ContactLink href={contact.companyLinkedIn}>Open company</ContactLink></label><label>Company website<ContactLink href={contact.companyWebsite}>Open website</ContactLink></label><label>Relationship<b>{contact.relationship || "—"}</b></label><label>Assignee<OwnerInput label="Contact assignee" value={contact.owner} save={v => onOwner(contact.id, v)} /></label></div></aside><div><div className="panel current"><h3>{workflowLabel(contact)}</h3><p>{sequenceActive ? `${step.channel} · Day ${step.day} · ${dueLabel(contact.dueDate)}` : `Outbound sequence ${contact.campaignStatus.toLowerCase()}.`}</p>{sequenceActive && <button className="primary" onClick={onWork}>Work task</button>}</div><ContactNotes history={history} version={noteVersion} contact={contact} onSave={onNotes}/>{needsHandover(contact) && <div className="panel handover-guidance"><h3>MQL handover</h3>{visibleNote(contact.activities[0]) && <p><b>Latest activity</b> · {visibleNote(contact.activities[0])}</p>}<small>Sheet comment</small><p>{contact.comments || "No sheet comment recorded."}</p><small>Suggested next action</small><p>{handoverNextAction(contact)}</p></div>}<div className="panel"><h3>Last touchpoint</h3><p className="touchpoint-note">{contact.lastTouchpoint || "No touchpoint recorded."}</p>{contact.lastActivity && <small>{contact.lastActivity}</small>}</div><div className="panel"><h3>Activity history</h3><button className="secondary" onClick={onLog}>Log activity</button><div className="timeline">{contact.activities.length ? contact.activities.map((activity) => <article key={activity.id}><span>✓</span><div><b>{activity.title}</b>{visibleNote(activity) && <p>{visibleNote(activity)}</p>}
         {activity.note && activity.noteVersion !== undefined && <button className="secondary" disabled={pending}
           onClick={() => onActivityNote(contact.id, activity)}>{activity.noteDeleted ? "Undo note deletion" : "Delete activity note"}</button>}
         {activity.copy && <details><summary>Recorded content</summary><p style={{whiteSpace: "pre-wrap"}}>{activity.copy}</p></details>}{activity.projectIds && <small>{contact.projects.filter(p => activity.projectIds?.includes(p.id)).map(p => p.name).join(" · ")}</small>}<small>{activity.date}</small></div></article>) : <p>No activity recorded in the source sheet.</p>}</div></div></div><aside><div className="panel"><h3>Source context</h3><p>{contact.summary}</p>{contact.comments && <p><b>Sheet comments:</b> {contact.comments}</p>}</div><div className="panel project-panel"><h3>Projects ({contact.projects.length})</h3>{contact.projects.map((project) => <article className="project-mini" key={project.id}><b>{project.name}</b><p>{project.owner} · {project.location}</p><p>{project.stage}</p>{project.source && <a className="link" href={project.source.split(/\s\|\s|\n/)[0]} target="_blank" rel="noreferrer">Project source</a>}</article>)}</div></aside></div></section>;
 }
 
 type TaskEntry = {
+  activeStage?: "Prospect" | "Lead";
   outcome: string; type: Activity["type"]; date: string; nextDate: string;
   note: string; copy: string; projectIds: string[];
 };
@@ -565,11 +566,13 @@ function validDate(date: string) {
     && new Date(dateKeyValue(date)).toISOString().slice(0, 10) === date;
 }
 
-function outcomeTransition(outcome: string) {
+function outcomeTransition(contact: Contact, outcome: string, manual: boolean): { lifecycle?: Lifecycle; campaignStatus: string } | null {
+  if (outcome === "Opted out" || outcome === "Disqualified") return { campaignStatus: outcome };
+  if (!inSequence(contact)) return null;
   if (["Replied", "Meeting booked", "Sample requested", "Referral"].includes(outcome))
     return { lifecycle: "MQL", campaignStatus: "Stopped – MQL" };
   if (outcome === "Move to nurture") return { lifecycle: "Nurture", campaignStatus: "Paused – Nurture" };
-  if (outcome === "Opted out" || outcome === "Disqualified") return { campaignStatus: outcome };
+  if (!manual && contact.step === campaignSteps.length - 1) return { lifecycle: "Nurture", campaignStatus: "Completed" };
   return null;
 }
 
@@ -596,20 +599,22 @@ function TaskModal({ contact, manual, template, pending, message, stale, onClose
   const scheduling = mode === "schedule";
   const options = manual ? ["Outbound touchpoint", "Sample delivered", "Meeting held", "Project status update"] :
     ["Completed", ...(step.channel === "Call" ? ["Voicemail left", "No answer", "Connected"] : []), "Skipped"];
-  const transition = outcomeTransition(outcome);
+  const [activeStage, setActiveStage] = useState<"Prospect" | "Lead">(contact.lifecycle === "Lead" ? "Lead" : "Prospect");
+  const transition = outcomeTransition(contact, outcome, manual);
+  const canChooseStage = inSequence(contact) && !transition && outcome !== "Skipped";
+  const nextStage = canChooseStage ? activeStage : transition?.lifecycle ?? contact.lifecycle;
   const advances = !manual && !transition && contact.step < campaignSteps.length - 1;
   const nextDate = advances && validDate(date) ? override || nextDueDate(contact.step, contact.step + 1, date) : "";
   const validation = scheduling ? (!validDate(rescheduled) && "Choose a due date.") :
     !validDate(date) || date > campaignDateKey() ? "Choose today or an earlier touchpoint date." :
     advances && (!validDate(nextDate) || nextDate < date) ? "Choose a follow-up on or after the touchpoint." : "";
-  const nextAction = transition && (inSequence(contact) || ["Opted out", "Disqualified"].includes(outcome)) ? transition.campaignStatus :
-    manual ? workflowLabel(contact) : advances ? campaignSteps[contact.step + 1].name : "Nurture · sequence complete";
+  const nextAction = transition?.campaignStatus ?? (manual ? workflowLabel(contact) : campaignSteps[contact.step + 1].name);
 
   async function submit() {
     if (stale || pending || validation) return;
     setAttempted(true);
     if (scheduling) await onReschedule(rescheduled);
-    else await onComplete({ outcome, date, nextDate, note, copy, projectIds: ids,
+    else await onComplete({ outcome, date, nextDate, note, copy, projectIds: ids, activeStage: canChooseStage ? activeStage : undefined,
       type: manual ? manualChannels[channel] : step.channel.toLowerCase() as Activity["type"] });
   }
 
@@ -629,6 +634,14 @@ function TaskModal({ contact, manual, template, pending, message, stale, onClose
             if (manual && value === "Meeting held") setChannel("Meeting");
             if (manual && value === "Project status update") setChannel("Project update");
           }}>{[...options, ...engagementOutcomes].map(o => <option key={o}>{o}</option>)}</select></label>
+          {canChooseStage ? <label>Lifecycle stage
+            <select value={activeStage} onChange={e => setActiveStage(e.target.value === "Lead" ? "Lead" : "Prospect")}>
+              <option>Prospect</option><option>Lead</option>
+            </select>
+          </label> : <div className="stage-preview" aria-live="polite">
+            Lifecycle stage · <b>{contact.lifecycle}{nextStage !== contact.lifecycle && " → " + nextStage}</b>
+          </div>}
+          <LifecycleGuide stage={nextStage} />
           <label>{outcome === "Skipped" ? "Date skipped" : "Last touchpoint date"}<input type="date" value={date} max={campaignDateKey()} onChange={e => { setDate(e.target.value); setOverride(""); }} /></label>
           <label>Activity note<textarea rows={3} value={note} onChange={e => setNote(e.target.value)} /></label>
           {advances && <label>Next follow-up date<input type="date" min={date} value={nextDate} onChange={e => setOverride(e.target.value)} /></label>}
