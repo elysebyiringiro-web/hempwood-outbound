@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityReport, initialReportFilters } from "./activity-report";
 import { activityDateLabel, campaignDateKey, campaignTimeZone, isOutreachActivity, outreachTypes, reachedProjects } from "@/lib/activity";
+import { mentions, pendingMention } from "@/lib/digests";
+import { TagPicker, TeamDigest } from "./team-digest";
 import { ContactActivity, type LogProps } from "./contact-activity";
 import { ContactStage, type SaveStage } from "./contact-stage";
 import { LifecycleContext, LifecycleGuide } from "./lifecycle-guide";
@@ -23,13 +25,14 @@ import {
   weeklyProjectTarget,
 } from "@/lib/crm-data";
 
-type View = "contacts" | "targets" | "tasks" | "report" | "projects" | "sequences" | "handovers" | "access";
+type View = "contacts" | "targets" | "tasks" | "report" | "projects" | "sequences" | "handovers" | "digest" | "access";
 
 const navItems: { id: View; label: string; icon: string }[] = [
   { id: "targets", label: "Dashboard", icon: "◎" },
   { id: "contacts", label: "Contacts", icon: "♙" },
   { id: "tasks", label: "Today", icon: "✓" },
   { id: "report", label: "Activity report", icon: "▤" },
+  { id: "digest", label: "Team digest", icon: "@" },
   { id: "projects", label: "Projects", icon: "⌂" },
   { id: "sequences", label: "Sequences", icon: "→" },
   { id: "handovers", label: "MQL handovers", icon: "◇" },
@@ -177,9 +180,14 @@ function personalizedCopy(contact: Contact, template: string) {
   );
 }
 
-export default function CrmApp({ viewerName, viewerEmail, canManageAccess }: { viewerName: string; viewerEmail: string; canManageAccess: boolean }) {
+export default function CrmApp({ viewerName, viewerEmail, canManageAccess, directEmail = false }: { directEmail?: boolean; viewerName: string; viewerEmail: string; canManageAccess: boolean }) {
   const [sheet, setSheet] = useState<CrmData | null>(null);
   const team = useWorkspace();
+  const viewer = viewerEmail.toLowerCase();
+  const entries = useMemo(() => mentions(team.state), [team.state]);
+  const outgoing = entries.filter(item => item.author === viewer && pendingMention(item)).length;
+  const incoming = entries.filter(item => item.recipient.email === viewer).length;
+  const linkOpened = useRef(false);
   const { contacts, projects, notes, sequence: sequenceContent } = useMemo(() => sheet
     ? projectWorkspace(sheet, team.state)
     : { contacts: [] as Contact[], projects: [] as Project[], sequence: [...defaultSequenceContent], notes: new Map<string, TeamNote[]>() }, [sheet, team.state]);
@@ -218,6 +226,14 @@ export default function CrmApp({ viewerName, viewerEmail, canManageAccess }: { v
         if (!response.ok) throw new Error("The client-facing sheet could not be loaded.");
         const data = (await response.json()) as CrmData;
         setSheet(data);
+        if (!linkOpened.current) {
+          linkOpened.current = true;
+          const id = new URLSearchParams(window.location.search).get("contact");
+          if (id && data.contacts.some(c => c.id === id)) {
+            setView("contacts");
+            setSelectedId(id);
+          }
+        }
         setSourceMeta({ tab: data.sourceTab, syncedAt: data.syncedAt });
       } catch (error) {
         if ((error as Error).name !== "AbortError") setSyncError((error as Error).message);
@@ -358,6 +374,7 @@ export default function CrmApp({ viewerName, viewerEmail, canManageAccess }: { v
           {navItems.filter((item) => item.id !== "access" || canManageAccess).map((item) => (
             <button key={item.id} aria-current={view === item.id ? "page" : undefined} className={view === item.id ? "active" : ""} onClick={() => { listPosition.current = 0; setSelectedId(null); setQuery(""); setView(item.id); }}>
               <span>{item.icon}</span>{item.label}
+              {item.id === "digest" && (outgoing || incoming) > 0 && <i>{outgoing || incoming}</i>}
               {item.id === "tasks" && <i>{dueTaskCount}</i>}
               {item.id === "handovers" && <i>{contacts.filter(needsHandover).length}</i>}
             </button>
@@ -380,12 +397,14 @@ export default function CrmApp({ viewerName, viewerEmail, canManageAccess }: { v
         {team.message && <p role="status" className="queue-guidance">{team.message}</p>}
         {syncError && <div role="alert" className="sync-error"><b>Sheet sync failed</b><p>{syncError}</p><button className="primary" onClick={() => setRefreshToken((value) => value + 1)}>Try again</button></div>}
         {syncError && !sheet ? null : !team.ready || (loading && !contacts.length) ? <div className="loading-state">Loading team workspace…</div> : selected ? (
-          <ContactRecord key={selected.id} notes={notes.get(selected.id) ?? []} workspace={team.state}
+          <ContactRecord contactMentions={entries.filter(m => m.contactId === selected.id)} viewer={viewer} key={selected.id} notes={notes.get(selected.id) ?? []} workspace={team.state}
             contact={selected} onLifecycle={updateLifecycle} onContactType={updateContactType} onOwner={updateContactOwner} onNotes={updateWorkspaceNotes} onActivityNote={toggleActivityNote} pending={team.pending} onWork={() => openTask(selected.id)} onLog={() => openTask(selected.id, true)} />
         ) : (
           <>
             {view === "contacts" && <ContactsView contacts={filteredContacts} sourceMeta={sourceMeta} onSelect={openRecord} />}
             {view === "targets" && <DashboardView onToday={() => { setQuery(""); setView("tasks"); }} guide={<LifecycleGuide editor={canManageAccess ? team : undefined} />} count={weeklyReached} percent={targetPercent} projects={projects} contacts={contacts} unreached={unreached} dueFollowUps={dueFollowUps} scheduledFollowUps={scheduledFollowUps} />}
+            {view === "digest" && <TeamDigest entries={entries} viewer={viewer} contacts={contacts}
+              direct={directEmail} onSelect={openRecord} onUpdate={team.accept} />}
             {view === "report" && <ActivityReport contacts={contacts} projects={projects} workspace={team.state}
               query={query} filters={reportFilters} setFilters={setReportFilters} onSelect={openRecord} />}
             {view === "tasks" && <TasksView onReport={() => { setQuery(""); setView("report"); }} contacts={filteredContacts} onWork={openTask} onSelect={openRecord} />}
@@ -397,7 +416,7 @@ export default function CrmApp({ viewerName, viewerEmail, canManageAccess }: { v
         )}
       </main>
 
-      {task && taskContact && <TaskModal key={taskContact.id + "/" + task.version} contact={taskContact}
+      {task && taskContact && <TaskModal viewer={viewer} key={taskContact.id + "/" + task.version} contact={taskContact}
         manual={task.manual} template={sequenceContent[taskContact.step]} pending={team.pending} message={team.message}
         stale={task.version !== (team.state.fields["progress/" + taskContact.id]?.version ?? 0)}
         onClose={() => setTask(null)} onComplete={recordTask} onReschedule={reschedule} />}
@@ -661,7 +680,8 @@ const manualChannels: Record<string, Activity["type"]> = {
   Email: "email", Call: "call", LinkedIn: "linkedin", Sample: "sample", Meeting: "handover", "Project update": "research",
 };
 
-function TaskModal({ contact, manual, template, pending, message, stale, onClose, onComplete, onReschedule }: {
+function TaskModal({ viewer, contact, manual, template, pending, message, stale, onClose, onComplete, onReschedule }: {
+  viewer: string;
   contact: Contact; manual: boolean; template: string; pending: boolean; message: string; stale: boolean;
   onClose: () => void; onComplete: (entry: TaskEntry) => Promise<boolean>; onReschedule: (date: string) => Promise<boolean>;
 }) {
@@ -737,6 +757,7 @@ function TaskModal({ contact, manual, template, pending, message, stale, onClose
           <LifecycleGuide stage={response && !choice ? undefined : nextStage} />
           <label>{outcome === "Skipped" ? "Date skipped" : "Last touchpoint date"}<input type="date" value={date} max={campaignDateKey()} onChange={e => { setDate(e.target.value); setOverride(""); }} /></label>
           <label>Activity note<textarea rows={3} value={note} onChange={e => setNote(e.target.value)} /></label>
+          <TagPicker value={note} onChange={setNote} viewer={viewer} />
           {scheduleNext && <label>Next follow-up date<input type="date" min={date} value={nextDate} onChange={e => setOverride(e.target.value)} /></label>}
           <div className="schedule-preview"><span>Next action</span><b>{response && !choice ? "Review interest" : nextAction}</b></div>
         </>}

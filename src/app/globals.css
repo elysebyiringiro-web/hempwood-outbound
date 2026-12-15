@@ -739,3 +739,35 @@ body:has(.modal-backdrop) { overflow: hidden; }
   .sequence-contact-list article, .task-list > article { padding: 12px; gap: 8px; }
   .sequence-contact-list .contact-cell small { white-space: normal; }
 }
+
+.tag-picker, .digest-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.tag-picker { margin: 8px 0; color: var(--green-dark); }
+.tag-picker select, .digest select {
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--green-dark);
+  background: white;
+  font-weight: 600;
+}
+.digest { max-width: 980px; }
+.digest .panel, .digest > .digest-actions { margin-top: 16px; }
+.digest > .digest-actions { justify-content: space-between; }
+.digest-item { display: flex; align-items: flex-start; gap: 12px; padding: 16px; overflow-wrap: anywhere; }
+.digest-item + .digest-item { border-top: 1px solid var(--line); }
+.digest-item input { margin-top: 2px; height: 18px; width: 18px; flex: none; accent-color: var(--green); }
+.digest-item p { margin: 5px 0; white-space: pre-wrap; }
+.digest-item small, .compose-digest p { color: var(--muted); }
+.digest-empty, .digest summary { padding: 16px; }
+.digest summary { color: var(--green-dark); font-weight: 600; }
+.compose-digest { padding: 20px; overflow-wrap: anywhere; }
+.compose-digest textarea { width: 100%; margin: 14px 0; border: 1px solid var(--line); border-radius: 8px; padding: 14px; background: var(--canvas); }
+.compose-digest .digest-actions, .compose-digest > button { margin-top: 14px; }
+.compose-digest [role=status] { color: var(--green-dark); margin-top: 10px; }
+@media (max-width: 600px) {
+  .digest .page-header h1 { flex-basis: 100%; }
+  .compose-digest { padding: 14px; }
+}

@@ -16,6 +16,7 @@ export default async function Home() {
     <CrmApp
       viewerName={user.fullName || user.firstName || email}
       viewerEmail={email}
+      directEmail={Boolean(process.env.RESEND_API_KEY && process.env.DIGEST_FROM_EMAIL)}
       canManageAccess={isAdminEmail(email)}
     />
   );

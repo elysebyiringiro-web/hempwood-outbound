@@ -12,18 +12,22 @@ export type Workspace = {
   fields: Fields;
   notesHistory: Record<string, NoteRevision[]>;
   recordedBy: Record<string, string>;
+  recordedAt: Record<string, string>;
 };
 export type Journal = Pick<Workspace, "revision" | "fields"> & { history: { at: string; actor: string; batch: Batch }[] };
-export const emptyWorkspace = (): Workspace => ({ revision: 0, fields: {}, notesHistory: {}, recordedBy: {} });
+export const emptyWorkspace = (): Workspace => ({ revision: 0, fields: {}, notesHistory: {}, recordedBy: {}, recordedAt: {} });
 
 export function snapshot(doc: Journal): Workspace {
   const notesHistory: Workspace["notesHistory"] = {};
   const recordedBy: Workspace["recordedBy"] = {};
+  const recordedAt: Workspace["recordedAt"] = {};
   const effectiveNotes = new Map<string, string>();
   const imports = new Map<string, Set<string>>();
   for (const [index, { at, actor, batch }] of doc.history.entries()) {
     for (const { key, value } of batch.changes) {
-      if (key.startsWith("activity/") && !batch.importing && doc.fields[key]?.version === index + 1) {
+      if ((key.startsWith("activity/") || key.startsWith("notes/") || key.startsWith("digest/"))
+          && !batch.importing && doc.fields[key]?.version === index + 1) {
+        recordedAt[key] = at;
         recordedBy[key] = actor;
       }
       if (!key.startsWith("notes/") || typeof value !== "string") continue;
@@ -39,7 +43,7 @@ export function snapshot(doc: Journal): Workspace {
       (notesHistory[key] ??= []).push({ at, actor, imported: batch.importing, text, previousText, revision: index + 1 });
     }
   }
-  return { revision: doc.revision, fields: doc.fields, notesHistory, recordedBy };
+  return { revision: doc.revision, fields: doc.fields, notesHistory, recordedBy, recordedAt };
 }
 
 function mergedNote(current: string, incoming: string, seen: boolean) {
