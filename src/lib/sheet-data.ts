@@ -50,10 +50,11 @@ function initials(name: string) {
 function normalizeLifecycle(value: string): Lifecycle {
   const normalized = value.trim().replace(/\.$/, "").toLowerCase();
   if (!normalized) return "Prospect";
-  if (normalized.includes("specified")) return "Specified";
+  if (normalized.includes("specified") || normalized === "specification") return "Specification";
+  if (normalized === "nurture") return "Nurture";
   if (["customer", "order", "customer/order"].includes(normalized)) return "Customer/Order";
   const match = lifecycleStages.find(
-    (stage) => stage.toLowerCase() === value.trim().toLowerCase(),
+    (stage) => stage.toLowerCase() === normalized,
   );
   return match ?? "Prospect";
 }
@@ -64,7 +65,7 @@ const lifecyclePriority: Record<Lifecycle, number> = {
   Nurture: 2,
   MQL: 3,
   SQL: 4,
-  Specified: 5,
+  Specification: 5,
   "Customer/Order": 6,
 };
 
@@ -172,7 +173,7 @@ function deriveStep(row: SheetRow) {
 }
 
 function deriveDueDate(step: number, latest: Date | null, lifecycle: Lifecycle, now: Date) {
-  if (["MQL", "SQL", "Customer/Order", "Specified", "Nurture"].includes(lifecycle)) return "";
+  if (["MQL", "SQL", "Customer/Order", "Specification", "Nurture"].includes(lifecycle)) return "";
   if (!latest || step === 0) return now.toISOString().slice(0, 10);
   const previousDay = campaignSteps[Math.max(0, step - 1)].day;
   const gap = campaignSteps[Math.min(step, campaignSteps.length - 1)].day - previousDay;
@@ -185,7 +186,7 @@ function campaignStatus(lifecycle: Lifecycle, hasActivity: boolean) {
   if (lifecycle === "MQL") return "Stopped – MQL";
   if (lifecycle === "SQL") return "Sales follow-up";
   if (lifecycle === "Customer/Order") return "Closed – Customer";
-  if (lifecycle === "Specified") return "Closed – Specified";
+  if (lifecycle === "Specification") return "Closed – Specification";
   if (lifecycle === "Nurture") return "Paused – Nurture";
   return hasActivity ? "Active" : "Not started";
 }

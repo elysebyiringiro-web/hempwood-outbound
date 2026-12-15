@@ -435,7 +435,7 @@ a { text-decoration: none; }
 .pill.mql { background: var(--purple-soft); color: var(--purple); }
 .pill.sql { background: #e8f1ff; color: #315f9b; }
 .pill.customer-order,
-.pill.specified { background: var(--green-soft); color: var(--green-dark); }
+.pill.specification { background: var(--green-soft); color: var(--green-dark); }
 .pill.nurture { background: var(--orange-soft); color: var(--orange); }
 .contact-type { display: inline-flex; padding: 4px 8px; border-radius: 12px; background: var(--green-soft); color: var(--green-dark); font-size: 12px; font-weight: 600; white-space: nowrap; }
 
@@ -541,6 +541,22 @@ a { text-decoration: none; }
 }
 .lifecycle-guide .secondary { margin-left: 6px; }
 .stage-preview { margin-top: 14px; font-size: 13px; }
+.stage-form, .stage-evidence { padding: 0 13px 10px; font-size: 13px; overflow-wrap: anywhere; }
+.stage-evidence:empty { display: none; }
+.stage-evidence > div { padding: 10px 0; border-top: 1px solid var(--line); }
+.stage-evidence p { margin: 4px 0; }
+.stage-form label { padding: 9px 0; }
+.stage-form input:not([type=checkbox]) {
+  width: 100%;
+  padding: 8px;
+  margin-top: 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.stage-form .stage-confirm { text-transform: none; font-size: 13px; }
+.stage-form button { margin: 6px 6px 0 0; }
 
 .access-grid { display: grid; grid-template-columns: minmax(320px, .7fr) minmax(440px, 1.3fr); gap: 14px; }
 .invite-card,

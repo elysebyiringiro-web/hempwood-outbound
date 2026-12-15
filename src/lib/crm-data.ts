@@ -4,11 +4,13 @@ export const lifecycleStages = [
   "MQL",
   "SQL",
   "Customer/Order",
-  "Specified",
-  "Nurture",
+  "Specification",
 ] as const;
 
-export type Lifecycle = (typeof lifecycleStages)[number];
+export type LifecycleStage = (typeof lifecycleStages)[number];
+// Older imports may carry Nurture as a stage. New pauses only change campaign status.
+export type Lifecycle = LifecycleStage | "Nurture";
+export type Specification = { projectId: string; source: string; date: string };
 
 export const contactTypes = ["Architect", "General Contractor", "Owner", "Landlord"] as const;
 
@@ -73,6 +75,7 @@ export type Contact = {
   summary: string;
   projects: Project[];
   activities: Activity[];
+  specifications?: Specification[];
 };
 
 export type CrmData = {

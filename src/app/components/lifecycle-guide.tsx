@@ -1,15 +1,14 @@
 import { createContext, useContext, useState } from "react";
-import { lifecycleStages, type Lifecycle } from "@/lib/crm-data";
+import { lifecycleStages, type Lifecycle, type LifecycleStage } from "@/lib/crm-data";
 import type { Change, Fields } from "@/lib/workspace";
 
-const defaults: Record<Lifecycle, string> = {
-  Prospect: "A relevant project contact. Keep this stage while you’re trying to reach them.",
-  Lead: "You’ve confirmed the contact can help with material selection. Keep qualifying the project and timing.",
-  MQL: "Marketing qualified lead. Logging a reply, referral, sample request or booked meeting stops the active sequence and sends the contact to sales handover.",
-  SQL: "Sales qualified lead. Sales has confirmed a material need, buying intent and a decision timeline.",
-  Specified: "The design team has named HempWood in the project specifications or finish schedule.",
-  "Customer/Order": "The customer has placed a confirmed order for HempWood.",
-  Nurture: "The timing is too early or the sequence ended without a response. Record when to reconnect in Team notes.",
+const defaults: Record<LifecycleStage, string> = {
+  Prospect: "A relevant contact who has yet to show interest in HempWood.",
+  Lead: "The contact has shown some interest, but the link to a specific project is still unclear. Follow up to determine the next step.",
+  MQL: "A relevant prospect expressed interest tied to a specific project by phone, email or LinkedIn. This includes a meeting or sample request. Interest alone does not establish purchase intent.",
+  SQL: "Jay or Greg has qualified the lead against a relevant live project, a credible material-selection or purchasing role, a confirmed application or need, and an agreed next step.",
+  "Customer/Order": "An individual or company that has placed an order.",
+  Specification: "Documentation confirms that HempWood is included in a project’s specifications. Record the source and date separately from any order.",
 };
 
 export const LifecycleContext = createContext<Fields>({});
@@ -22,23 +21,23 @@ type Editor = {
 
 export function LifecycleGuide({ stage, editor }: { stage?: Lifecycle; editor?: Editor }) {
   const fields = useContext(LifecycleContext);
-  const [draft, setDraft] = useState<{ stage: Lifecycle; text: string; version: number } | null>(null);
+  const [draft, setDraft] = useState<{ stage: LifecycleStage; text: string; version: number } | null>(null);
   const [failed, setFailed] = useState(false);
-  const definition = (name: Lifecycle) => (fields["definition/" + name]?.value as string) ?? defaults[name];
-  const version = (name: Lifecycle) => fields["definition/" + name]?.version ?? 0;
+  const definition = (name: LifecycleStage) => (fields["definition/v2/" + name]?.value as string) ?? defaults[name];
+  const version = (name: LifecycleStage) => fields["definition/v2/" + name]?.version ?? 0;
   const stale = draft && draft.version !== version(draft.stage);
 
   async function save() {
     if (!draft || !editor || stale) return;
     const saved = await editor.save([{
-      key: "definition/" + draft.stage, value: draft.text.trim(), version: draft.version,
+      key: "definition/v2/" + draft.stage, value: draft.text.trim(), version: draft.version,
     }], draft.stage + " definition saved for the team.");
     setFailed(!saved);
     if (saved) setDraft(null);
   }
 
   return <div className="lifecycle-guide">
-    {stage && <p aria-live="polite">{definition(stage)}</p>}
+    {stage && stage !== "Nurture" && <p aria-live="polite">{definition(stage)}</p>}
     <details>
       <summary>Stage definitions</summary>
       <dl>{lifecycleStages.map(name => <div key={name} className={stage === name ? "highlight-stage" : ""}>

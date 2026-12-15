@@ -1,8 +1,8 @@
-import type { Activity, Contact, CrmData } from "./crm-data";
+import type { Activity, Contact, CrmData, Specification } from "./crm-data";
 import { defaultSequenceContent } from "./crm-data";
 
 export type Progress = Pick<Contact, "step" | "lifecycle" | "campaignStatus" | "dueDate" | "lastActivity" | "lastTouchpoint">;
-export type Value = string | Progress | Activity;
+export type Value = string | Progress | Activity | Specification;
 export type Fields = Record<string, { value: Value; version: number }>;
 export type Change = { key: string; value: Value; version?: number };
 export type Batch = { id: string; importing: boolean; changes: Change[] };
@@ -97,11 +97,23 @@ export function workspaceActivities(fields: Fields) {
 
 export function projectWorkspace(data: CrmData, fields: Fields) {
   const activities = workspaceActivities(fields);
+  const specifications = new Map<string, Specification[]>();
+  for (const [key, field] of Object.entries(fields)) {
+    if (!key.startsWith("specification/")) continue;
+    const id = key.split("/")[1];
+    const records = specifications.get(id) ?? [];
+    records.push(field.value as Specification);
+    specifications.set(id, records);
+  }
   const contacts = data.contacts.map(c => {
     const added = activities.get(c.id) ?? [];
     const ids = new Set(added.map(a => a.id));
+    const progress = fields["progress/" + c.id]?.value as Progress | undefined;
+    const stage = progress?.lifecycle ?? c.lifecycle;
     return {
-      ...c, ...fields["progress/" + c.id]?.value as Progress | undefined,
+      ...c, ...progress,
+      lifecycle: String(stage) === "Specified" ? "Specification" as const : stage,
+      specifications: specifications.get(c.id) ?? [],
       workspaceNotes: (fields["notes/" + c.id]?.value as string) ?? c.workspaceNotes,
       owner: (fields["owner/" + c.id]?.value as string) ?? c.owner,
       contactType: (fields["type/" + c.id]?.value as Contact["contactType"]) ?? c.contactType,
