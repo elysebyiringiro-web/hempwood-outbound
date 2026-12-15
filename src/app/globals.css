@@ -286,17 +286,29 @@ button:disabled { opacity: .65; cursor: default; }
 }
 
 .stats div {
-  min-height: 100px;
-  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 16px;
   border-right: 1px solid var(--line);
 }
 
 .stats div:last-child { border-right: 0; }
-.stats small,
-.stats b { display: block; }
-.stats small { color: var(--muted); font-weight: 600; }
-.stats b { margin-top: 4px; }
-.stats p { margin: 4px 0 0; color: var(--muted); }
+.stats button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 32px;
+  margin-bottom: 4px;
+  text-align: left;
+  color: var(--muted);
+  font-weight: 600;
+}
+.stats svg { flex: none; }
+.stats button:hover, .stats button[aria-expanded=true] { color: var(--green-dark); }
+.stats b { margin-top: auto; }
+.metric-help { margin-bottom: 12px; padding: 12px 16px; border-radius: 8px; background: var(--green-soft); }
+.metric-help strong { color: var(--green-dark); }
 .danger { color: var(--red) !important; font-weight: 600; }
 .link { color: var(--green); font-weight: 600; }
 
@@ -327,7 +339,6 @@ button:disabled { opacity: .65; cursor: default; }
   border-radius: 7px;
 }
 .report-period { margin: 18px 0 12px; font-weight: 600; }
-.activity-report .stats div { min-height: auto; }
 .activity-report .table-card table { min-width: 900px; }
 .activity-report .table-card td { vertical-align: top; overflow-wrap: anywhere; }
 .activity-report time { white-space: nowrap; }
@@ -696,6 +707,8 @@ body:has(.modal-backdrop) { overflow: hidden; }
   .page-header { flex-wrap: wrap; gap: 10px; }
   .report-filters label { flex: 1 1 135px; }
   .stats { grid-template-columns: repeat(2, 1fr); }
+  .stats div { padding: 10px; }
+  .stats button { min-height: 44px; }
   .stats div:nth-child(2) { border-right: 0; }
   .stats div:nth-child(-n + 2) { border-bottom: 1px solid var(--line); }
   .table-card:has(tbody tr) { border: none; background: transparent; }
